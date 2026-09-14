@@ -118,7 +118,8 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url, `http://${request.headers.host ?? 'localhost'}`);
     if (request.method === 'GET' && url.pathname === '/healthz') {
-      await pool.query('select 1');
+      // Liveness only: Fly polls this every 30s, and querying Neon here kept its
+      // serverless compute perpetually active even with zero real traffic.
       return json(response, 200, { ok: true });
     }
     if (request.method === 'POST' && url.pathname === '/v1/device-enrollments') {
