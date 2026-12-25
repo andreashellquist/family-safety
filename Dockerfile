@@ -13,5 +13,6 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY server ./server
 
+USER node
 EXPOSE 8080
 CMD ["npm", "run", "agent-api"]

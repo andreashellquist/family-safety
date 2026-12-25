@@ -9,6 +9,8 @@ const port = Number(process.env.PORT || 8080);
 if (!databaseUrl) throw new Error('DATABASE_URL is required for the private device API.');
 
 const pool = new Pool({ connectionString: databaseUrl });
+// Without this, a dropped idle database connection stops the whole service.
+pool.on('error', (error) => console.error('Idle database connection lost:', error.message));
 const json = (response, status, body) => {
   response.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   response.end(JSON.stringify(body));
@@ -26,8 +28,11 @@ const bearer = (request) => request.headers.authorization?.match(/^Bearer ([A-Za
 const isUuid = (value) => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 const enrollmentAttempts = new Map();
 const allowEnrollmentAttempt = (request) => {
-  const address = request.socket.remoteAddress ?? 'unknown';
+  // Fly's proxy sets this header itself. The socket address is the proxy's, shared by every family.
+  const address = request.headers['fly-client-ip'] ?? request.socket.remoteAddress ?? 'unknown';
   const now = Date.now();
+  if (enrollmentAttempts.size > 10_000) for (const [key, value] of enrollmentAttempts) if (value.expiresAt <= now) enrollmentAttempts.delete(key);
+  if (enrollmentAttempts.size > 50_000) return false;
   const windowMs = 10 * 60 * 1000;
   const entry = enrollmentAttempts.get(address);
   if (!entry || entry.expiresAt <= now) {
